@@ -4,6 +4,8 @@
 
 Creates a comment inside Pull Request with the human-readable summary of the changes to the `yarn.lock` file. Works in public and private repositories, offers a degree of customization.
 
+Changes are compared by package name and distinct resolved versions, so multiple descriptors resolving to the same version are counted once. Unchanged versions are excluded; remaining versions are paired within the same major version first, then in version order. Unpaired versions are reported as added or removed. Pairing is a heuristic and does not track individual descriptors.
+
 ## Usage
 
 ### ⚡️ Workflow Example
