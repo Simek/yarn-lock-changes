@@ -1,6 +1,5 @@
-import semverCoerce from 'semver/functions/coerce';
 import semverCompare from 'semver/functions/compare';
-import semverValid from 'semver/functions/valid';
+import semverMajor from 'semver/functions/major';
 
 import { type BerryYarnEntry, type ClassicYarnEntry, type LockChanges, type ParsedLock, type StausType } from './types';
 
@@ -13,35 +12,21 @@ export const STATUS = {
 
 export const STATUS_ORDER: StausType[] = [STATUS.ADDED, STATUS.UPDATED, STATUS.DOWNGRADED, STATUS.REMOVED];
 
-export function countStatuses(lockChanges: Record<string, LockChanges>, statusToCount: string) {
-  return Object.values(lockChanges).filter(({ status }) => status === statusToCount).length;
+export function countStatuses(lockChanges: LockChanges[], statusToCount: string) {
+  return lockChanges.filter(({ status }) => status === statusToCount).length;
 }
 
-function formatForNameCompare(key: string) {
-  return key.slice(0, key.lastIndexOf('@'));
-}
+function formatLockEntry({ object }: ParsedLock): Map<string, Set<string>> {
+  const packages = new Map<string, Set<string>>();
 
-function formatForVersionCompare(key: string) {
-  const version = key.slice(key.lastIndexOf('@') + 1);
-  return semverValid(semverCoerce(version)) ?? '0.0.0';
-}
+  for (const [key, { version }] of Object.entries(object)) {
+    const name = key.slice(0, key.indexOf('@', key.startsWith('@') ? 1 : 0));
+    const versions = packages.get(name) ?? new Set<string>();
+    versions.add(version);
+    packages.set(name, versions);
+  }
 
-function formatLockEntry({ object }: ParsedLock): Record<string, { name: string; version: string }> {
-  return Object.fromEntries(
-    Object.keys(object)
-      .sort((a, b) => {
-        const nameCompare = formatForNameCompare(a).localeCompare(formatForNameCompare(b));
-        if (nameCompare === 0) {
-          return semverCompare(formatForVersionCompare(a), formatForVersionCompare(b));
-        }
-        return nameCompare;
-      })
-      .map(key => {
-        const nameParts = key.split('@');
-        const name = nameParts[0] === '' ? '@' + nameParts[1] : nameParts[0];
-        return [name, { name, version: object[key].version }];
-      })
-  );
+  return packages;
 }
 
 function detectYarnVersion(lines: string[]) {
@@ -185,38 +170,45 @@ export function parseLock(content: string): ParsedLock {
 }
 
 export function diffLocks(previous: ParsedLock, current: ParsedLock) {
-  const changes: Record<string, LockChanges> = {};
+  const changes: LockChanges[] = [];
   const previousPackages = formatLockEntry(previous);
   const currentPackages = formatLockEntry(current);
 
-  Object.keys(previousPackages).forEach(key => {
-    changes[key] = {
-      previous: previousPackages[key].version,
-      current: '-',
-      status: STATUS.REMOVED,
-    };
-  });
+  for (const name of new Set([...previousPackages.keys(), ...currentPackages.keys()])) {
+    const previousVersions = previousPackages.get(name) ?? new Set<string>();
+    const currentVersions = currentPackages.get(name) ?? new Set<string>();
+    const removed = [...previousVersions].filter(version => !currentVersions.has(version)).sort(semverCompare);
+    const added = [...currentVersions].filter(version => !previousVersions.has(version)).sort(semverCompare);
 
-  Object.keys(currentPackages).forEach(key => {
-    if (!changes[key]) {
-      changes[key] = {
-        previous: '-',
-        current: currentPackages[key].version,
-        status: STATUS.ADDED,
-      };
-    } else {
-      if (changes[key].previous === currentPackages[key].version) {
-        delete changes[key];
+    const pairs: [string, string][] = [];
+    for (let index = 0; index < removed.length;) {
+      const match = added.findIndex(version => semverMajor(version) === semverMajor(removed[index]));
+      if (match === -1) {
+        index++;
       } else {
-        changes[key].current = currentPackages[key].version;
-        if (semverCompare(changes[key].previous, changes[key].current) === 1) {
-          changes[key].status = STATUS.DOWNGRADED;
-        } else {
-          changes[key].status = STATUS.UPDATED;
-        }
+        pairs.push([removed.splice(index, 1)[0], added.splice(match, 1)[0]]);
       }
     }
-  });
 
-  return changes satisfies Record<string, LockChanges>;
+    while (removed.length && added.length) {
+      pairs.push([removed.shift()!, added.shift()!]);
+    }
+
+    for (const [oldVersion, newVersion] of pairs) {
+      changes.push({
+        name,
+        previous: oldVersion,
+        current: newVersion,
+        status: semverCompare(oldVersion, newVersion) > 0 ? STATUS.DOWNGRADED : STATUS.UPDATED,
+      });
+    }
+    for (const version of removed) {
+      changes.push({ name, previous: version, current: '-', status: STATUS.REMOVED });
+    }
+    for (const version of added) {
+      changes.push({ name, previous: '-', current: version, status: STATUS.ADDED });
+    }
+  }
+
+  return changes;
 }

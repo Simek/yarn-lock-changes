@@ -108,7 +108,7 @@ async function run() {
 
     const baseLock = parseLock(Buffer.from(baseLockData.data.content, 'base64').toString('utf8'));
     const lockChanges = diffLocks(baseLock, updatedLock);
-    const lockChangesCount = Object.keys(lockChanges).length;
+    const lockChangesCount = lockChanges.length;
 
     const commentHeader = '## `' + inputPath + '` changes';
     const commentId = updateComment ? await getCommentId(octokit, oktokitParams, number, commentHeader) : undefined;
