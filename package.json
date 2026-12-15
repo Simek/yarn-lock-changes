@@ -1,6 +1,6 @@
 {
   "name": "yarn-lock-changes",
-  "version": "0.13.0",
+  "version": "0.15.0",
   "main": "dist/index.js",
   "repository": "github:Simek/yarn-lock-changes",
   "author": "Simek <me@simek.dev>",
