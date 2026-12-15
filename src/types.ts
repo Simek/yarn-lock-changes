@@ -6,6 +6,7 @@ export type ParsedLock = {
 };
 
 export type LockChanges = {
+  name: string;
   previous: string;
   current: string;
   status: StausType;

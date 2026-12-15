@@ -21,18 +21,18 @@ function getStatusLabel(status: StausType) {
   return `[<sub><img alt="${status}" src="${ASSETS_URL[status]}" height="16" width="${ASSETS_WIDTH[status]}" /></sub>](#)`;
 }
 
-export function createTable(lockChanges: Record<string, LockChanges>, groupByType = false, plainStatuses = false) {
+export function createTable(lockChanges: LockChanges[], groupByType = false, plainStatuses = false) {
   return markdownTable(
     [
       ['Name', 'Status', 'Previous', 'Current'],
-      ...Object.entries(lockChanges)
+      ...[...lockChanges]
         .sort((a, b) =>
           groupByType
-            ? STATUS_ORDER.indexOf(a[1].status) - STATUS_ORDER.indexOf(b[1].status) || a[0].localeCompare(b[0])
-            : a[0].localeCompare(b[0])
+            ? STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name)
+            : a.name.localeCompare(b.name)
         )
-        .map(([key, { status, previous, current }]) => [
-          '`' + key + '`',
+        .map(({ name, status, previous, current }) => [
+          '`' + name + '`',
           plainStatuses ? status : getStatusLabel(status),
           previous,
           current,
@@ -42,12 +42,12 @@ export function createTable(lockChanges: Record<string, LockChanges>, groupByTyp
   );
 }
 
-function createSummaryRow(lockChanges: Record<string, LockChanges>, status: keyof typeof ASSETS_URL) {
+function createSummaryRow(lockChanges: LockChanges[], status: keyof typeof ASSETS_URL) {
   const statusCount = countStatuses(lockChanges, status);
   return statusCount ? [getStatusLabel(status), statusCount.toString()] : [];
 }
 
-export function createSummary(lockChanges: Record<string, LockChanges>) {
+export function createSummary(lockChanges: LockChanges[]) {
   return markdownTable(
     [['Status', 'Count'], ...STATUS_ORDER.map(status => createSummaryRow(lockChanges, status))].filter(
       row => row.length
